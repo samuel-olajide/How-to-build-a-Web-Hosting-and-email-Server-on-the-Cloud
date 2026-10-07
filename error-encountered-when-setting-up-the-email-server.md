@@ -266,12 +266,15 @@ The SMTP password file was also protected with: ```600 permissions```, so other 
 
 ## Summary of Root Causes
 
-| # | Issue | Root Cause | Fix |
+| # | Issue | What was wrong | What I changed |
 |---|-------|------------|-----|
-| 1 | Unauthorized IP | Azure VM's public IP not authorized in Brevo | Added IP to Brevo's authorized senders |
+| 1 | Brevo rejected the VM | Azure public IP wasn't authorized | Added IP to Brevo's authorized senders |
 | 2 | Wrong mail origin | `/etc/mailname` held a full email address instead of a domain | Corrected to domain only |
-| 3 | Internal hostname in sender | Azure's auto-generated hostname leaked into the envelope sender | `smtp_generic_maps` rewrite to public domain address |
+| 3 | Wrong sender address | Azure hostname was being used | `smtp_generic_maps` rewrite to public domain address |
 | 4 | Insecure credentials, then auth failure | Plaintext credentials in `main.cf`; then a mismatch between `sasl_passwd` and `relayhost` | Moved to a permission-locked hash file with matching relay host/port, and enforced TLS `encrypt` |
+| 5 | SMTP authentication error | Postfix couldn't use the correct relay credentials | Corrected sasl_passwd and rebuilt the hash |
+| 6 | Unencrypted SMTP possibility | TLS was set to **may** | Changed it to **encrypt** |
+| 7 | Sender name showed Ubuntu | Ubuntu user's full name was set to Ubuntu | Changed it with `chfn` |
 
 ---
 
