@@ -1,8 +1,10 @@
-# Postfix SMTP Relay Troubleshooting with Brevo — Full Log
+# Postfix SMTP Relay Troubleshooting with Brevo
 
 ## Overview
 
-While setting up Postfix on an Azure Ubuntu VM to relay outgoing mail through Brevo, I ran into four separate issues before achieving a clean, secure, fully working configuration. Each is documented below with the actual error, root cause, and fix.
+I set up Postfix on an Azure Ubuntu VM to send outgoing emails through Brevo SMTP and deliver them to Gmail.
+
+The setup worked eventually, but I ran into a few problems along the way. I documented the errors I encountered, what I checked, and how I fixed each one.
 
 ---
 
@@ -13,12 +15,12 @@ While setting up Postfix on an Azure Ubuntu VM to relay outgoing mail through Br
 - **Mail Transfer Agent:** Postfix 3.8.6
 - **SMTP Relay:** Brevo
 - **SMTP Port:** 587
-- **Destination:** Gmail
+- **Recipient:** Gmail
 - **Domain:** `samuelo.name.ng`
 
 ---
 
-## Issue 1: Unauthorized IP Address
+## Issue 1: Brevo Rejected the Azure VM IP
 
 ### Error
 
@@ -28,15 +30,17 @@ While setting up Postfix on an Azure Ubuntu VM to relay outgoing mail through Br
 
 ### Cause
 
-Brevo rejected the connection because the Azure VM's public IP address was not authorized on the Brevo account's allowed sender list.
+Postfix was able to connect to Brevo, but Brevo rejected the connection because the public IP of my Azure VM had not been authorized.
 
 ### Fix
 
-Checked the VM's current public IP and added it to the authorized IP configuration in Brevo. After this, the log changed from `525 5.7.1 Unauthorized IP address` to `dsn=2.0.0, status=sent`.
+I checked the current public IP of the VM and added it to the allowed IP configuration in Brevo. After that, the Postfix log from: `525 5.7.1 Unauthorized IP address` to `dsn=2.0.0, status=sent (250 2.0.0 OK: queued as <...>)`.
+
+This confirmed that Brevo was now accepting the messages from Postfix.
 
 ---
 
-## Issue 2: Incorrect `/etc/mailname`
+## Issue 2: Wrong Value in `/etc/mailname`
 
 ### Symptom
 
@@ -46,9 +50,9 @@ Outgoing mail was using an incorrect origin, traced back to Postfix's `myorigin`
 myorigin = /etc/mailname
 ```
 
-### Cause
+### What happened
 
-`/etc/mailname` contained a full email address instead of just the domain:
+I noticed that /etc/mailname contained:
 
 ```text
 samuel@samuelo.name.ng
@@ -70,33 +74,39 @@ Verified with:
 postconf myorigin
 cat /etc/mailname
 ```
+Postfix now uses samuelo.name.ng as the mail origin.
 
 ---
 
-## Issue 3: Internal Azure Hostname Leaking Into the Sender Address
+## Issue 3: Azure Hostname Appearing in the Sender
 
-### Symptom
+### What happened
 
-The Azure VM's internal hostname was appearing in the envelope sender:
+When I sent a test email from the Ubuntu VM, Postfix was using a sender similar to:
 
 ```text
 samuelo@samuelo-Webhost
 ```
+This was coming from the local Linux username and the VM hostname.
 
-### Cause
+The Azure VM also has a longer internal hostname:
 
-Azure assigns an internal hostname like `samuelo-Webhost.kdfgqhc2tc0ujgup2ktekgafhc.madx.internal.cloudapp.net`, and the local system username (`samuelo`) combined with it to form the default sender — not a usable public email identity.
+```text
+samuelo-Webhost.kdfgqhc2tc0ujgup2ktekgafhc.madx.internal.cloudapp.net
+```
+
+But I wanted outgoing mail to use my actual domain: ```samuel@samuelo.name.ng```
 
 ### Fix
 
-Added a `smtp_generic_maps` rewrite so the internal sender was translated to the public domain address before mail left the server.
-
-`/etc/postfix/generic`:
+I created `/etc/postfix/generic` and added:
 
 ```text
 samuelo@samuelo-Webhost    samuel@samuelo.name.ng
 samuelo@samuelo-Webhost.kdfgqhc2tc0ujgup2ktekgafhc.madx.internal.cloudapp.net    samuel@samuelo.name.ng
 ```
+
+Then I created the lookup database and enabled the mapping:
 
 ```bash
 sudo postmap /etc/postfix/generic
@@ -104,7 +114,7 @@ sudo postconf -e 'smtp_generic_maps = hash:/etc/postfix/generic'
 sudo systemctl restart postfix
 ```
 
-Verified the mapping directly:
+I also checked that the mapping worked:
 
 ```bash
 postmap -q 'samuelo@samuelo-Webhost' hash:/etc/postfix/generic
@@ -114,80 +124,110 @@ Expected output: `samuel@samuelo.name.ng`
 
 ### Confirmation
 
-Gmail's "Show original" view confirmed the rewrite worked:
+After sending another test, Gmail showed:
 
 ```text
 From: Ubuntu <samuel@samuelo.name.ng>
 ```
 
-SPF, DKIM, and DMARC all passed under `samuelo.name.ng`, which would not have aligned correctly if the sender hadn't been properly rewritten to match the verified domain.
+The display name was still "Ubuntu", but the email address itself was now correct.
+
+Gmail also showed:
+   - SPF: PASS
+   - DKIM: PASS
+   - DMARC: PASS
+So the domain authentication was working correctly.
+<img width="1540" height="503" alt="image" src="https://github.com/user-attachments/assets/6c223924-d293-43b8-b27a-5a753cfb3e1d" />
 
 ---
 
-## Issue 4: Insecure Credential Storage, Then a SASL Authentication Failure
+
+## Issue 4: SMTP Credentials and Authentication Error
 
 ### Background
 
-While iterating on the configuration, I briefly used a plaintext credential method:
+During the setup, I initially put the SMTP credentials directly in main.cf using:
 
 ```text
 smtp_sasl_password_maps = static:LOGIN:SMTP_KEY
 ```
+I later changed this because I didn't want the SMTP credential sitting directly in the main Postfix configuration file.
 
-stored directly in `main.cf`. This is a security risk — `main.cf` is world-readable (644 permissions) by default, so any local user on the server could read the SMTP key in plaintext. I also had `smtp_tls_security_level = may` set at the same time, which permits falling back to an unencrypted connection rather than requiring TLS.
+I  moved the credentials to: `/etc/postfix/sasl_passwd` and restricted the file: `sudo chmod 600 /etc/postfix/sasl_passwd`
 
-### Fix (credential storage)
-
-Switched to a dedicated, permission-locked password file instead:
-
+I then created the Postfix lookup database: `sudo postmap /etc/postfix/sasl_passwd` The relevant configuration became: 
 ```bash
-sudo nano /etc/postfix/sasl_passwd
-# [smtp-relay.brevo.com]:587    LOGIN:SMTP_KEY
-sudo chmod 600 /etc/postfix/sasl_passwd
-sudo postmap /etc/postfix/sasl_passwd
-```
-
-```text
 smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
 smtp_tls_security_level = encrypt
 ```
+Using encrypt also means Postfix requires an encrypted connection when connecting to the relay.
 
-`sasl_passwd` is restricted to root (`600`), unlike `main.cf`, so the key is no longer readable by other local users. `encrypt` also ensures the connection to Brevo cannot silently downgrade to plaintext.
-
-### Error after switching to the hash file
-
-```text
-dsn=5.7.0, status=bounced (host smtp-relay.brevo.com[172.246.243.66] said: 502 5.7.0 Please authenticate first (in reply to MAIL FROM command))
+After making the change, I got:
 ```
-
-### Diagnosis
-
-`postconf` confirmed all the relevant settings were correctly applied:
+dsn=5.7.0, status=bounced
+(host smtp-relay.brevo.com[172.246.243.66] said:
+502 5.7.0 Please authenticate first
+(in reply to MAIL FROM command))
+```
+I rechecked the Postfix settings by running the following:
 
 ```bash
-postconf smtp_sasl_password_maps   # hash:/etc/postfix/sasl_passwd
-postconf smtp_sasl_auth_enable     # yes
-postconf relayhost                 # smtp-relay.brevo.com:587
+postconf smtp_sasl_password_maps
+postconf smtp_sasl_auth_enable
+postconf relayhost
+```
+The output shows:
+
+```text
+smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
+smtp_sasl_auth_enable = yes
+relayhost = smtp-relay.brevo.com:587
 ```
 
-Despite correct configuration, Postfix was sending `MAIL FROM` without ever authenticating — meaning it wasn't finding a matching entry in `sasl_passwd` for the relay host it was connecting to. The host/port entry in `sasl_passwd` has to match `relayhost` exactly for Postfix to locate the right credentials for that connection; a mismatch between the two values causes Postfix to silently skip authentication rather than error out immediately.
+The problem turned out to be the entry in sasl_passwd. The relay host and port needed to match the relay configuration correctly so Postfix could find the credentials.
+
 
 ### Fix
 
-Corrected the entry in `sasl_passwd` so it matched `relayhost` exactly, then re-hashed and restarted:
+I corrected the entry in sasl_passwd, rebuilt the database, and restarted Postfix:
 
 ```bash
 sudo postmap /etc/postfix/sasl_passwd
 sudo systemctl restart postfix
 ```
 
-### Result
+After that, the error was gone and the log showed:
 
 ```text
 dsn=2.0.0, status=sent (250 2.0.0 OK: queued as <...>)
 ```
+The email was delivered to Gmail successfully.
 
-Mail delivered successfully to Gmail with SPF, DKIM, and DMARC all passing.
+<img width="1470" height="250" alt="image" src="https://github.com/user-attachments/assets/b02aca0a-0a19-4b6d-8f13-17bdacab5917" />
+<img width="1255" height="772" alt="image" src="https://github.com/user-attachments/assets/e00b2375-14c2-4346-b016-245c7b11ea9b" />
+
+---
+
+## Issue 5: Display Name Showing as "Ubuntu" Instead of a Real Name
+ 
+At this point, everything was working, but Gmail was showing:
+
+```text
+Ubuntu <samuel@samuelo.name.ng>
+```
+<img width="1474" height="273" alt="image" src="https://github.com/user-attachments/assets/80880992-fee4-4eef-b82b-b84b5e62ae68" />
+The email address was correct. I just wanted the sender name to show my actual name.
+ 
+I checked the local user's information: `getent passwd samuelo` and the full-name field was set to Ubuntu.
+
+I changed the user's full name with: ```sudo chfn -f "Samuel Azure Server" samuelo```, the sent another test email and Gmail now showed: 
+```test
+Samuel Azure Server <samuel@samuelo.name.ng>
+```
+
+This only changed the display name. It didn't affect the SMTP connection, authentication, or email delivery.
+
+<img width="838" height="228" alt="image" src="https://github.com/user-attachments/assets/8f3dafdb-cb45-46fb-b864-2f4a9d3a2bcc" />
 
 ---
 
@@ -208,6 +248,22 @@ Gmail (Recipient)
 
 ---
 
+
+## Final Configuration
+
+At the end of the troubleshooting, the important pieces were:
+
+```test
+relayhost = smtp-relay.brevo.com:587
+smtp_sasl_auth_enable = yes
+smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
+smtp_tls_security_level = encrypt
+smtp_generic_maps = hash:/etc/postfix/generic
+```
+
+The SMTP password file was also protected with: ```600 permissions```, so other local users couldn't simply read the credentials.
+
+
 ## Summary of Root Causes
 
 | # | Issue | Root Cause | Fix |
@@ -221,16 +277,26 @@ Gmail (Recipient)
 
 ## Final Validation
 
-- [x] Postfix service starts successfully
-- [x] Azure VM connects to Brevo SMTP on port 587
-- [x] Brevo authenticates the connection via SASL
-- [x] Azure public IP is authorized by Brevo
-- [x] Credentials stored in a permission-restricted file, not `main.cf`
-- [x] TLS enforced (`encrypt`, not `may`)
-- [x] Sender address correctly rewritten from internal hostname to public domain
-- [x] Gmail receives the message
-- [x] SPF, DKIM, and DMARC all pass
+- [x] Postfix starts successfully
+- [x] Azure VM connects to Brevo on port 587
+- [x] Brevo accepts the SMTP connection
+- [x] Azure public IP is authorized in Brevo
+- [x] SMTP credentials are stored separately from `main.cf`
+- [x] sasl_passwd is protected with `600 permissions`
+- [x] TLS is enforced
+- [x] Sender address is rewritten to `samuel@samuelo.name.ng`
+- [x] Sender name shows as `Samuel Azure Server`
+- [x] Gmail receives the email
+- [x] SPF passes
+- [x] DKIM passes
+- [x] DMARC passes
 
-## Takeaway
+## What I Learned
 
-This exercise reinforced two things worth remembering for any SMTP relay setup: credential storage security matters as much as functional correctness, and when two config values are meant to reference the same thing (like a relay host in `sasl_passwd` and `main.cf`), they have to match exactly — a mismatch here fails silently with a generic authentication error rather than pointing at the actual discrepancy.
+The main thing I learned from this setup is that getting Postfix to send an email is only part of the job. I had to check each stage separately.
+
+First, Postfix had to be able to connect to Brevo. Then Brevo had to accept the VM's IP and authenticate the SMTP connection. After that, I had to make sure the sender address was using my actual domain instead of the Azure hostname.
+
+I also learned not to put SMTP credentials directly in main.cf. Moving them to a separate file and restricting the file permissions is a much better approach.
+
+Finally, when something goes wrong, the Postfix logs are useful for figuring out exactly where the problem is instead of changing random settings and hoping something works.
