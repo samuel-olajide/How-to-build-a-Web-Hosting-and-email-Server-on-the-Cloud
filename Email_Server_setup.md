@@ -32,7 +32,5 @@
    > You might get the following error message ```Command 'mail' not found, but can be installed with: sudo apt install mailutils```, read through the error message as the solution is alreday provided
 9. After running the test email and you did not receive the email in your email inbox or spam folder, run ```sudo tail -f /var/log/mail.log``` to see what went wrong
 
-
-
-
-# Error encountered
+<img width="1462" height="436" alt="image" src="https://github.com/user-attachments/assets/6c65574c-1f4a-4f8b-b0ec-8122543ec253" />
+<img width="1761" height="205" alt="image" src="https://github.com/user-attachments/assets/08e14d10-8b40-45ce-92c5-4cc7a97ad975" />
