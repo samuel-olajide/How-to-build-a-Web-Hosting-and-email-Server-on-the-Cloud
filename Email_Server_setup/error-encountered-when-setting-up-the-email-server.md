@@ -338,6 +338,8 @@ getent passwd samuelo
 
 I found that the user's full-name field was set to Ubuntu.
 
+![Sender display name](./troubleshooting/4.png)
+
 ### How I fixed it
 
 I changed the user's full name using:
@@ -356,7 +358,7 @@ Samuel Azure Server <samuel@samuelo.name.ng>
 
 This change only affected the sender's display name. It did not change the SMTP credentials, connection, or email delivery configuration.
 
-![Updated sender display name](./troubleshooting/4.png)
+![Updated sender display name](./troubleshooting/5.png)
 
 ---
 
