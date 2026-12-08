@@ -22,7 +22,7 @@ Under **Outbound security rules**, create a rule that allows outbound traffic on
 
 This allows the VM's network security group to permit traffic through that port.
 
-![Screenshot: Azure NSG outbound rule](./screenshots/readme/1.png)
+![Screenshot: Azure NSG outbound rule](./readme/1.png)
 
 ### Step 2: Test the SMTP connection
 
@@ -42,7 +42,7 @@ These commands help us check whether the VM can establish a connection to Gmail'
 
 However, I encountered a connection issue during the test.
 
-![Screenshot: SMTP connection test](./screenshots/readme/2.png)
+![Screenshot: SMTP connection test](./readme/2.png)
 
 **Why did this happen?**
 
@@ -92,7 +92,7 @@ Select:
 
 This option configures Postfix to operate as an internet-facing mail server.
 
-![Screenshot: Postfix configuration](./screenshots/readme/3.png)
+![Screenshot: Postfix configuration](./readme/3.png)
 
 ### Step 2: Enter your system mail name
 
@@ -108,11 +108,11 @@ example.com
 
 This identifies the domain associated with your mail server.
 
-![Screenshot: System mail name](./screenshots/readme/4.png)
+![Screenshot: System mail name](./readme/4.png)
 
 Continue with the remaining installation prompts.
 
-![Screenshot: Postfix installation](./screenshots/readme/5.png)
+![Screenshot: Postfix installation](./readme/5.png)
 
 Once the installation is complete, Postfix and Dovecot will be installed on the server.
 
@@ -171,7 +171,7 @@ Add the following line:
 
 Replace the placeholders with your actual Brevo SMTP login and SMTP key.
 
-![Screenshot: Brevo SMTP credentials](./screenshots/readme/6.png)
+![Screenshot: Brevo SMTP credentials](./readme/6.png)
 
 Save the file and exit the editor.
 
@@ -201,7 +201,7 @@ This creates a hashed database file called:
 
 Postfix will use this database to retrieve the SMTP login details when connecting to Brevo.
 
-![Screenshot: SASL password database](./screenshots/readme/7.png)
+![Screenshot: SASL password database](./readme/7.png)
 
 ### Step 4: Configure the Postfix main configuration file
 
@@ -232,7 +232,7 @@ Here's what each setting does:
 - `smtp_sasl_security_options`: Prevents anonymous authentication.
 - `smtp_tls_security_level`: Requires an encrypted TLS connection when communicating with the SMTP relay.
 
-![Screenshot: Postfix main configuration](./screenshots/readme/8.png)
+![Screenshot: Postfix main configuration](./readme/8.png)
 
 Save the changes and exit the editor.
 
@@ -322,9 +322,9 @@ The logs can help us identify issues such as:
 
 You can stop watching the logs by pressing `Ctrl + C`.
 
-![Screenshot: Mail server logs](./screenshots/readme/9.png)
+![Screenshot: Mail server logs](./readme/9.png)
 
-![Screenshot: Email delivery test](./screenshots/readme/10.png)
+![Screenshot: Email delivery test](./readme/10.png)
 
 ## 7. What I Achieved
 
