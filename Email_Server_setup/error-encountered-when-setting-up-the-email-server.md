@@ -192,7 +192,7 @@ I also checked the email authentication results in Gmail.
 
 This confirmed that the domain's email authentication records were working correctly.
 
-![Screenshot: Email authentication results](./troubleshoot/1.png)
+![Screenshot: Email authentication results](./troubleshooting/1.png)
 
 ---
 
@@ -308,9 +308,9 @@ dsn=2.0.0, status=sent
 
 The email was successfully accepted by Brevo and delivered to Gmail.
 
-![SMTP authentication troubleshooting](./troubleshoot/2.png)
+![SMTP authentication troubleshooting](./troubleshooting/2.png)
 
-![Successful email delivery](./troubleshoot/3.png)
+![Successful email delivery](./troubleshooting/3.png)
 
 ---
 
@@ -356,7 +356,7 @@ Samuel Azure Server <samuel@samuelo.name.ng>
 
 This change only affected the sender's display name. It did not change the SMTP credentials, connection, or email delivery configuration.
 
-![Updated sender display name](./troubleshoot/4.png)
+![Updated sender display name](./troubleshooting/4.png)
 
 ---
 
