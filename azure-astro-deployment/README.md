@@ -1,276 +1,161 @@
-# Hosting an Astro Website on Azure Ubuntu VM with Apache, Nginx and Cloudflare
+# Hosting an Astro Website on an Azure Ubuntu VM with Nginx and Cloudflare
 
 ## 1. Project Overview
 
-In this project, I deployed a static website built with Astro to a Virtual Machine (VM) on Microsoft Azure.
+This project documents how I deployed a static website built with Astro to a Microsoft Azure Virtual Machine running Ubuntu 24.04 LTS.
 
-I used Ubuntu 24.04 LTS as the operating system and tested two web servers, Apache and Nginx, to serve the website. I also connected my custom domain, `samuelo.name.ng`, through Cloudflare.
+I created the Azure infrastructure, configured the network security rules, installed and tested Apache and Nginx, and deployed the website files to the server.
 
-The goal was to understand how to host a website on my own cloud server instead of relying on traditional shared hosting.
+I initially used Cloudflare Flexible SSL to enable HTTPS. I later improved the setup by installing a Cloudflare Origin Certificate on the VM and changing the SSL mode to Full (strict).
 
-I worked through the setup myself, from creating the Azure infrastructure to deploying the website and fixing the issues I encountered along the way.
+I also restricted direct access to the origin server so that HTTPS connections on port 443 are accepted only from Cloudflare IP addresses.
 
-### What I wanted to achieve
+The project gave me practical experience with Linux server administration, web server configuration, cloud networking, DNS, SSL/TLS and basic server hardening.
 
-- Create a Linux virtual machine on Azure.
-- Set up a private network using Azure Virtual Network.
-- Secure remote access using SSH keys.
-- Install and configure Apache and Nginx.
-- Deploy my Astro website to the server.
-- Point my domain to the Azure VM using Cloudflare.
-- Configure SSL/TLS.
-- Understand how to troubleshoot common server and deployment issues.
+## 2. Technologies Used
 
-## 2. Tools and Technologies
-
-| Technology | How I used it |
-|---|---|
-| Microsoft Azure | Provided the cloud server and network infrastructure. |
-| Ubuntu 24.04 LTS | Operating system running on the VM. |
-| Azure Virtual Network | Provided the private network for the VM. |
-| Network Security Group | Controlled which network connections could reach the VM. |
-| Apache | One of the web servers I tested. |
-| Nginx | Another web server I tested. |
-| Astro | Framework used to build the website. |
-| Cloudflare | Managed the domain DNS and SSL/TLS. |
-| SSH | Allowed me to connect to the server remotely. |
-| SCP | Used to transfer website files securely. |
-| GitHub | Used to document the project. |
+- Microsoft Azure Virtual Machines
+- Ubuntu 24.04 LTS
+- Astro
+- Nginx
+- Apache (initial testing)
+- Cloudflare DNS and SSL/TLS
+- SSH and SCP
+- PowerShell
 
 ## 3. Creating the Azure Infrastructure
 
-### Creating the Virtual Network
+I started by creating the resources required to host the website on Azure.
 
-I created an Azure Virtual Network (VNet) to provide a private network for the virtual machine.
+### Virtual Network
 
-A VNet allows Azure resources to communicate with each other within a defined network. It also provides the foundation for configuring network access and security.
+I created a Virtual Network (VNet) to provide the network environment for the virtual machine.
 
-I also used Azure resource tags to identify and organise my resources.
+### Network Security Group
 
-### Creating the Virtual Machine
+I created a Network Security Group (NSG) to control inbound traffic to the VM.
 
-After creating the VNet, I created a Linux virtual machine and connected it to the existing network.
+Initially, I configured the following inbound rules:
 
-These were the specifications I selected:
+| Port | Protocol | Purpose |
+|---|---|---|
+| 22 | TCP | SSH access |
+| 80 | TCP | HTTP traffic |
+| 443 | TCP | HTTPS traffic |
 
-| Configuration | Value |
+SSH access was restricted to my public IP address, while HTTP and HTTPS were initially open to the internet.
+
+I later changed these rules as part of the server-hardening work documented in Section 10.
+
+### Virtual Machine
+
+I created an Ubuntu virtual machine with the following specifications:
+
+| Setting | Value |
 |---|---|
-| Operating System | Ubuntu Server 24.04 LTS |
+| Operating System | Ubuntu 24.04 LTS |
 | VM Size | Standard B2ts v2 |
 | vCPUs | 2 |
-| Memory | 1 GiB |
+| RAM | 1 GiB |
 | Authentication | SSH public key |
-| Public IP | Assigned |
-| Virtual Network | Existing Azure VNet |
 
-I selected SSH public key authentication instead of password authentication. This allows me to connect to the server using a private key rather than entering a server password.
+**Screenshot:** [Azure VM overview](/screenshots/azure_vm.png)
 
-### Configuring Network Security
+**Screenshot:** [Initial network security rules](/screenshots/network_security_rules.png)
 
-I configured a Network Security Group (NSG) to control incoming connections to the VM.
+## 4. Connecting to the VM
 
-An NSG works like a network traffic filter. It allows or denies connections based on rules such as source IP, destination port and protocol.
+I connected to the Ubuntu server from my Windows computer using SSH.
 
-The inbound rules I configured were:
+I used SSH key authentication instead of password authentication.
 
-| Port | Protocol | Purpose | Access |
-|---|---|---|---|
-| 22 | TCP | SSH remote access | My public IP only |
-| 80 | TCP | HTTP website access | Internet |
-| 443 | TCP | HTTPS website access | Internet |
+The private key stayed on my local computer, while the corresponding public key was configured on the VM.
 
-I restricted SSH access to my public IP to reduce exposure to unauthorised connection attempts.
+This allowed me to manage the server remotely without exposing a password-based login.
 
-HTTP and HTTPS were allowed from the internet so visitors could access the website.
+## 5. Building the Astro Website
 
-During VM creation, I selected **None** under Public inbound ports. I added the required inbound rules manually through the NSG afterwards.
+The website was built locally using Astro.
 
-## 4. Connecting to the Ubuntu Server
-
-I used Windows PowerShell to connect to the VM remotely.
-
-```bash
-ssh -i "PATH_TO_PRIVATE_KEY" username@SERVER_PUBLIC_IP
-```
-
-The command uses SSH to establish a secure connection to the Ubuntu server.
-
-- `-i` specifies the private key to use.
-- `username` is the Linux account on the VM.
-- `SERVER_PUBLIC_IP` is the public IP assigned to the VM.
-
-I used the private key generated or selected during the VM setup to authenticate.
-
-## 5. Preparing the Server
-
-Before installing the web server, I updated the Ubuntu packages.
-
-```bash
-sudo apt update
-sudo apt upgrade -y
-```
-
-`apt update` refreshes the list of available packages, while `apt upgrade` installs available updates.
-
-### Creating the Website Directory
-
-I created a directory where the website files would be stored.
-
-```bash
-sudo mkdir -p /var/www/lomolink
-```
-
-I then gave my Linux user ownership of the directory.
-
-```bash
-sudo chown $USER:$USER /var/www/lomolink
-```
-
-This allowed me to upload website files without needing root access for every transfer.
-
-Both Apache and Nginx were configured to use `/var/www/lomolink` as the website's document root.
-
-## 6. Building and Deploying the Astro Website
-
-I built the Astro website on my local computer before transferring it to the Azure server.
+Before uploading it to Azure, I generated the production files by running:
 
 ```bash
 npm run build
 ```
 
-Astro generated the production version of the website inside the `dist` directory.
+Astro generated the production website files inside the `dist` directory.
 
-This directory contains the HTML, CSS, JavaScript and other static files required to display the website.
+Because the website is static, I did not need to run a Node.js application server on the VM. The web server only needed to serve the generated HTML, CSS, JavaScript and other static files.
 
-### Transferring Files Using SCP
+## 6. Preparing the Web Directory
 
-I used SCP (Secure Copy Protocol) to transfer the contents of the `dist` directory to my Azure VM.
+I created a directory on the VM to hold the website files.
 
 ```bash
+sudo mkdir -p /var/www/lomolink
+sudo chown $USER:$USER /var/www/lomolink
+```
+
+I used `/var/www/lomolink` as the website's document root.
+
+## 7. Uploading the Website to Azure
+
+I transferred the generated Astro files from my Windows computer to the Azure VM using SCP.
+
+```powershell
 scp -i "PATH_TO_PRIVATE_KEY" -r ./dist/. username@SERVER_PUBLIC_IP:/var/www/lomolink/
 ```
 
-I used SCP instead of FTP because SCP transfers files through SSH. This meant I could reuse my existing SSH access without opening additional FTP ports.
+SCP uses SSH to transfer files securely. I did not need to install or configure a separate FTP server.
 
-### Setting File Permissions
+After uploading, I checked that the generated website files were directly inside `/var/www/lomolink`.
 
-After uploading the files, I configured the directory and file permissions.
-
-For directories:
+I also corrected the directory and file permissions:
 
 ```bash
 sudo find /var/www/lomolink -type d -exec chmod 755 {} \;
-```
-
-For files:
-
-```bash
 sudo find /var/www/lomolink -type f -exec chmod 644 {} \;
 ```
 
-The directory permissions allow Apache or Nginx to access the website folders, while the file permissions allow them to read the website files.
+This ensured that the web server could access the website files and directories.
 
-This also resolved a CSS loading issue I encountered after the initial deployment.
+## 8. Installing and Testing the Web Servers
 
-## 7. Option A: Installing and Configuring Apache
+I initially installed both Apache and Nginx to understand how each web server could serve the static website.
 
-I first tested Apache as the web server.
+I tested them separately because both were configured to use port 80.
 
-Apache receives HTTP requests from visitors and serves the requested website files.
+### Apache
 
-### Installing Apache
+I installed Apache using:
 
 ```bash
 sudo apt install apache2 -y
 ```
 
-I checked that the service was running:
+I created a virtual host configuration for the domain `samuelo.name.ng`, pointing it to:
 
-```bash
-sudo systemctl status apache2
+```text
+/var/www/lomolink
 ```
 
-### Configuring an Apache Virtual Host
+I enabled the site, checked the configuration and reloaded Apache.
 
-A virtual host tells Apache which website to serve when a request comes in for a particular domain name.
-
-I created a configuration file:
-
-```bash
-sudo nano /etc/apache2/sites-available/lomolink.conf
-```
-
-I added the following configuration:
-
-```apache
-<VirtualHost *:80>
-    ServerName samuelo.name.ng
-    ServerAlias www.samuelo.name.ng
-    DocumentRoot /var/www/lomolink
-
-    <Directory /var/www/lomolink>
-        Options -Indexes +FollowSymLinks
-        AllowOverride All
-        Require all granted
-    </Directory>
-
-    ErrorLog ${APACHE_LOG_DIR}/lomolink_error.log
-    CustomLog ${APACHE_LOG_DIR}/lomolink_access.log combined
-</VirtualHost>
-```
-
-Some important parts of this configuration:
-
-- `ServerName` identifies the main domain.
-- `ServerAlias` allows the www version of the domain.
-- `DocumentRoot` tells Apache where the website files are stored.
-- `Options -Indexes` prevents visitors from seeing a directory listing when there is no index file.
-- `AllowOverride All` allows `.htaccess` files to override permitted settings.
-- `Require all granted` allows visitors to access the website files.
-
-### Enabling the Virtual Host
-
-I enabled the configuration:
-
-```bash
-sudo a2ensite lomolink.conf
-```
-
-Then I checked for configuration errors:
+I used the following command to validate the configuration:
 
 ```bash
 sudo apache2ctl configtest
 ```
 
-After receiving a successful configuration test, I reloaded Apache:
+### Nginx
 
-```bash
-sudo systemctl reload apache2
-```
-
-## 8. Option B: Installing and Configuring Nginx
-
-After testing Apache, I also installed Nginx to understand how another popular web server works.
-
-Nginx can serve static website files and can also be used as a reverse proxy.
-
-### Installing Nginx
+I also installed Nginx:
 
 ```bash
 sudo apt install nginx -y
 ```
 
-### Creating an Nginx Server Block
-
-In Nginx, a server block performs a similar function to an Apache virtual host. It tells Nginx how to handle requests for a particular domain.
-
-I created a configuration file:
-
-```bash
-sudo nano /etc/nginx/sites-available/lomolink
-```
-
-I added:
+I created a server block for the domain and configured the document root:
 
 ```nginx
 server {
@@ -288,227 +173,276 @@ server {
 }
 ```
 
-The important settings include:
-
-- `listen 80` tells Nginx to accept HTTP requests on port 80.
-- `server_name` specifies the domain names.
-- `root` points to the website directory.
-- `index` identifies the default homepage.
-- `try_files` checks whether the requested file or directory exists before returning a 404 error.
-
-### Enabling the Configuration
-
-I created a symbolic link to enable the website:
-
-```bash
-sudo ln -s /etc/nginx/sites-available/lomolink /etc/nginx/sites-enabled/
-```
-
-I tested the configuration:
+I enabled the configuration and tested it:
 
 ```bash
 sudo nginx -t
 ```
 
-If the test passes, I can reload Nginx:
+Both web servers were tested separately to confirm that they could serve the website.
+
+**Screenshots:**
+
+- [Apache & Nginx configuration test](/screenshots/webserver_status.png)
+
+## 9. Configuring Cloudflare DNS and Initial SSL
+
+After deploying the website, I configured its DNS records in Cloudflare.
+
+I created A records for:
+
+| Name | Destination |
+|---|---|
+| @ | Azure VM public IP |
+| www | Azure VM public IP |
+
+I initially configured Cloudflare SSL/TLS using **Flexible** mode.
+
+With Flexible SSL, the connection between a visitor's browser and Cloudflare is encrypted, but the connection between Cloudflare and the origin server uses HTTP.
+
+This allowed the website to load over HTTPS, but the connection from Cloudflare to the VM was not encrypted.
+
+**Screenshot:** [Cloudflare DNS configuration](azure-astro-deployment/screenshots/DNS_config_on_cloudflare.png)
+
+**Screenshot:** [Website loading over HTTPS](azure-astro-deployment/screenshots/live_website_with_ssl.png)
+
+## 10. Server Hardening and SSL/TLS Improvements
+
+After completing the initial deployment, I made additional changes to reduce the server's exposure and improve the connection between Cloudflare and the Azure VM.
+
+### 10.1 Removing Apache and Keeping Nginx
+
+Although I had tested both Apache and Nginx, I decided to keep only Nginx on the server.
+
+My reason was to focus on managing and securing one web server rather than maintaining two services that were not needed at the same time.
+
+Before removing Apache, I confirmed that Nginx could serve the website independently.
+
+I then saved a copy of the Apache virtual host configuration before removing Apache.
 
 ```bash
+sudo apt purge apache2 apache2-utils -y
+sudo apt autoremove -y
+```
+
+This removed Apache and its associated packages that were no longer needed.
+
+Nginx became the only web server used for the project.
+
+### 10.2 Restricting Direct Access to the Origin Server
+
+Initially, my NSG allowed connections from any IP address on ports 80 and 443.
+
+I changed this configuration to restrict inbound HTTPS traffic on port 443 to Cloudflare's published IP ranges.
+
+I also removed the unrestricted inbound rules for ports 80 and 443.
+
+The purpose of this change was to prevent visitors from bypassing Cloudflare and connecting directly to the Azure VM.
+
+The website should receive public traffic through Cloudflare, while the NSG controls which source addresses can reach the origin server.
+
+SSH access remained restricted to my own public IP address.
+
+**Screenshot:** [Updated Azure NSG rules](screenshots/security-hardening/6-updated-nsg-rules.png)
+
+### 10.3 Generating a Cloudflare Origin Certificate
+
+I generated an Origin Certificate from the Cloudflare dashboard.
+
+I included the following hostnames:
+
+- `samuelo.name.ng`
+- `*.samuelo.name.ng`
+
+Cloudflare provided a certificate and a private key.
+
+I installed both files on the Ubuntu VM under:
+
+```text
+/etc/ssl/cloudflare/
+```
+
+The certificate and private key were saved separately.
+
+I also restricted access to the private key:
+
+```bash
+sudo chmod 600 /etc/ssl/cloudflare/origin.key
+```
+
+This ensures that the private key has restricted file permissions.
+
+**Important:** The origin certificate's private key is not included in this repository. It must never be uploaded to GitHub or shared publicly.
+
+### 10.4 Configuring Nginx for HTTPS
+
+I updated the Nginx server configuration to listen for HTTPS traffic on port 443.
+
+The HTTPS server block uses the Cloudflare Origin Certificate and its corresponding private key.
+
+```nginx
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name samuelo.name.ng www.samuelo.name.ng;
+
+    ssl_certificate     /etc/ssl/cloudflare/origin.pem;
+    ssl_certificate_key /etc/ssl/cloudflare/origin.key;
+
+    root /var/www/lomolink;
+    index index.html;
+    error_page 404 /404.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+```
+
+I tested the Nginx configuration before reloading the service:
+
+```bash
+sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-If Nginx has not been started yet, I start it with:
+I also tested the local HTTPS response from the VM:
 
 ```bash
-sudo systemctl start nginx
+curl -kI --resolve samuelo.name.ng:443:127.0.0.1 https://samuelo.name.ng
 ```
 
-## 9. Testing Apache and Nginx
+The `--resolve` option directed the test to the local VM, while keeping the domain name in the HTTPS request.
 
-One thing I learned during this project is that Apache and Nginx cannot both listen on the same IP address and port at the same time.
+I used `-k` because Cloudflare Origin Certificates are intended to be trusted by Cloudflare, rather than by browsers as publicly trusted certificates.
 
-Both were configured to use port 80 for HTTP. Therefore, I tested them separately.
+### 10.5 Changing Cloudflare SSL/TLS to Full (strict)
 
-### Testing Apache
+After configuring the origin certificate and confirming that Nginx could serve HTTPS, I changed the Cloudflare SSL/TLS mode from **Flexible** to **Full (strict)**.
 
-I stopped both services and started Apache:
+With Full (strict):
 
-```bash
-sudo systemctl stop nginx apache2
-sudo systemctl start apache2
-```
+- The connection between the visitor and Cloudflare is encrypted.
+- The connection between Cloudflare and the origin server is also encrypted.
+- Cloudflare checks the origin certificate before connecting to the server.
 
-### Testing Nginx
+This replaced the previous Flexible configuration, which used HTTP between Cloudflare and the VM.
 
-I stopped both services and started Nginx:
+**Screenshot:** [Cloudflare Full (strict) configuration](screenshots/security-hardening/5-full-strict-mode.png)
 
-```bash
-sudo systemctl stop nginx apache2
-sudo systemctl start nginx
-```
+**Screenshot:** [Nginx HTTPS configuration test](screenshots/security-hardening/04-origin-certificate.png)
 
-To check which service was listening on port 80, I used:
+## 11. Testing the Cloudflare Proxy and Origin Firewall
 
-```bash
-sudo ss -tlnp | grep ':80'
-```
+After updating the NSG rules and SSL configuration, I tested the website to confirm that it was still accessible through Cloudflare.
 
-### Choosing Which Server Starts Automatically
+The website loaded successfully while the Cloudflare proxy was enabled.
 
-After testing both servers, I can choose which one should run automatically when the VM restarts.
+I then carried out another test using the `www` subdomain.
 
-For example, to use Nginx:
+### Test 1: Disable the Cloudflare proxy
 
-```bash
-sudo systemctl disable --now apache2
-sudo systemctl enable --now nginx
-```
+I temporarily disabled the proxy for the `www` DNS record.
 
-This prevents the two services from competing for port 80 after a reboot.
+This changed the record to DNS-only, meaning visitors would resolve the domain directly to the Azure VM instead of going through Cloudflare.
 
-## 10. Connecting the Domain Through Cloudflare
-
-After confirming that the website was working on the Azure VM, I connected my custom domain through Cloudflare.
-
-I created the following DNS records:
-
-| Type | Name | Content |
-|---|---|---|
-| A | @ | Azure VM public IP |
-| A | www | Azure VM public IP |
-
-The A record connects a domain name to an IPv4 address.
-
-I used the Azure VM's public IP as the destination so visitors could reach the website using my domain instead of entering the IP address directly.
-
-## 11. Configuring SSL/TLS on Cloudflare
-
-I configured Cloudflare SSL/TLS using **Flexible mode**.
-
-This allows visitors to access the website through HTTPS.
-
-The connection works as follows:
-
-- Visitor to Cloudflare: HTTPS.
-- Cloudflare to Azure VM: HTTP.
-
-This means the connection between the visitor and Cloudflare is encrypted, but the connection between Cloudflare and the Azure server is not.
-
-For a future improvement, I plan to configure an origin certificate and move to Full (Strict) mode so the connection between Cloudflare and the server is also encrypted.
-
-## 12. Challenges I Encountered and How I Fixed Them
-
-During the deployment, I encountered a few issues. Here are the problems and what I did to resolve them.
-
-### Issue 1: SSH Connection Timeout During SCP
-
-**What happened?**
-
-When I first tried to transfer the website files, SCP returned a connection timeout error on port 22.
+I attempted to access the website using:
 
 ```text
-connect to address SERVER_IP port 22: Connection timed out
+https://www.samuelo.name.ng
 ```
 
-**What I checked:**
+The connection failed.
 
-I reviewed the Azure Network Security Group and checked whether port 22 was accessible.
+This was the expected result because the origin server's inbound HTTPS rule only allowed Cloudflare IP ranges. The direct connection did not come from an allowed Cloudflare address.
 
-**How I resolved it:**
+**Screenshot:** [www proxy disabled](screenshots/security-hardening/08-www-proxy-disabled.png)
 
-I tested the connection from Windows PowerShell and used the correct SSH private key when running SCP.
+**Screenshot:** [Access failure with proxy disabled](screenshots/security-hardening/09-www-access-failed.png)
 
-### Issue 2: SSH Public Key Authentication Error
+### Test 2: Restore the Cloudflare proxy
 
-**What happened?**
+I enabled the Cloudflare proxy again for the `www` DNS record and tested the website.
 
-I received a public key authentication error when trying to connect through PowerShell.
+The website loaded successfully.
 
-**How I resolved it:**
+This confirmed that the website could be accessed through Cloudflare while direct access from an unapproved source was blocked in my test.
 
-I specified the correct private key using the `-i` option.
+**Screenshot:** [www proxy restored](screenshots/security-hardening/10-www-proxy-restored.png)
 
-```bash
-ssh -i "PATH_TO_PRIVATE_KEY" username@SERVER_PUBLIC_IP
-```
+## 12. Challenges and Troubleshooting
 
-This allowed me to authenticate successfully.
+During the project, I encountered a few issues and worked through them.
 
-### Issue 3: Apache Displaying a Directory Listing
+### Website directory listing
 
-**What happened?**
+The website initially displayed a directory listing instead of the actual page.
 
-Instead of displaying my website, Apache showed an index of the website directory.
+I discovered that the contents of the Astro `dist` folder were not placed directly inside the web server's document root.
 
-**What I discovered:**
+I corrected the file placement so that `index.html` and the other generated files were inside `/var/www/lomolink`.
 
-The generated website files were not directly inside the configured document root.
+### CSS and static files not loading
 
-**How I resolved it:**
+After deployment, the website loaded but some CSS and static assets were missing.
 
-I moved the contents of the Astro `dist` directory into `/var/www/lomolink`, where Apache expected to find `index.html`.
+I corrected the directory and file permissions, using `755` for directories and `644` for files.
 
-### Issue 4: Website Loading Without CSS
+After making the changes, the website loaded its static assets correctly.
 
-**What happened?**
+### SSH and SCP connection issues
 
-The homepage loaded, but the CSS was missing, making the website appear without its normal styling.
+I encountered connection and authentication issues while transferring the website files.
 
-**How I resolved it:**
+I checked the SSH connection and used the correct private key with the SCP `-i` option to authenticate successfully.
 
-I corrected the permissions on the website directories and files.
+### Cloudflare SSL configuration
 
-- Directories: 755
-- Files: 644
+I initially used Flexible SSL, which encrypted the connection between the browser and Cloudflare but not the connection from Cloudflare to the origin server.
 
-After making this change, the browser could load the CSS and other static assets correctly.
+I later installed an Origin Certificate on the VM and changed the SSL mode to Full (strict).
 
-### Issue 5: Domain Not Loading Correctly
+### Direct access to the origin server
 
-**What happened?**
+After restricting inbound HTTPS traffic to Cloudflare IP ranges, I tested what happened when the `www` proxy was disabled.
 
-After connecting the domain to the Azure public IP, the website did not initially load correctly.
+The direct connection failed as expected. Restoring the proxy allowed the website to load again.
 
-**How I resolved it:**
+## 13. Lessons Learned
 
-I reviewed the Cloudflare SSL/TLS settings and selected Flexible mode.
-
-The website subsequently loaded through the custom domain.
-
-## 13. What I Learned
-
-This project helped me understand several areas of cloud and Linux administration through practical work.
+This project helped me understand how different parts of a web hosting environment work together.
 
 Some of the things I learned include:
 
-- Creating and configuring Azure virtual machines.
-- Understanding how Virtual Networks and Network Security Groups work.
-- Connecting to Linux servers using SSH keys.
-- Transferring website files securely using SCP.
-- Installing and configuring Apache and Nginx.
-- Understanding Apache virtual hosts and Nginx server blocks.
-- Managing Linux file ownership and permissions.
-- Connecting custom domains through Cloudflare.
-- Understanding how Cloudflare SSL/TLS modes work.
-- Troubleshooting website deployment and connectivity problems.
+- Creating and managing Azure virtual machines.
+- Configuring Virtual Networks and Network Security Groups.
+- Connecting to Linux servers using SSH.
+- Transferring website files using SCP.
+- Building and deploying a static Astro website.
+- Configuring Apache and Nginx to serve static websites.
+- Managing DNS records through Cloudflare.
+- Understanding the difference between Flexible and Full (strict) SSL modes.
+- Installing and configuring an origin certificate.
+- Restricting direct access to a server using source IP rules.
+- Testing network restrictions instead of relying only on configuration.
 
 ## 14. Future Improvements
 
-There are still a few things I want to improve on this project:
+There are still areas I would like to improve:
 
-- Complete and test the website contact form.
-- Configure Cloudflare Full (Strict) with an origin certificate.
-- Automate website deployment using GitHub Actions.
-- Set up regular server backups.
-- Add server monitoring and logging.
-- Review the VM's resource usage and sizing.
-- Apply additional Linux server security measures.
+- Complete the website contact form and connect it to a working form-handling service.
+- Monitor the VM's CPU, memory and network usage.
+- Review Nginx access and error logs regularly.
+- Review and update the Cloudflare IP ranges used in the Azure NSG.
+- Explore additional server-hardening measures.
+- Configure automated backups for the website and important server configurations.
 
 ## 15. Project Outcome
 
-I successfully deployed my Astro website to an Azure Ubuntu 24.04 virtual machine.
+I successfully deployed my Astro website to an Azure Ubuntu virtual machine and configured Nginx to serve it through Cloudflare.
 
-The website is accessible through my custom domain, `samuelo.name.ng`, with HTTPS enabled through Cloudflare.
+I later removed Apache, installed a Cloudflare Origin Certificate, changed Cloudflare SSL/TLS to Full (strict), and restricted direct HTTPS access to the origin server using Azure Network Security Group rules.
 
-I also installed and tested Apache and Nginx separately, using the same website directory.
+I also tested the effect of disabling and restoring the Cloudflare proxy on the `www` subdomain.
 
-This project gave me practical experience with cloud infrastructure, Linux administration, web server configuration, DNS management, and website deployment.
+The project gave me practical experience with cloud infrastructure, Linux administration, web server configuration, DNS, SSL/TLS and basic server security.
