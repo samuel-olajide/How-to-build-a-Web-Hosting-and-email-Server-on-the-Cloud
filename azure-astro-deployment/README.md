@@ -59,7 +59,7 @@ I created an Ubuntu virtual machine with the following specifications:
 | RAM | 1 GiB |
 | Authentication | SSH public key |
 
-**Screenshot:** [Azure VM overview](/screenshots/azure_vm.png)
+**Screenshot:** [Azure VM overview](./screenshots/azure_vm.png)
 
 **Screenshot:** [Initial network security rules](/screenshots/network_security_rules.png)
 
