@@ -61,7 +61,7 @@ I created an Ubuntu virtual machine with the following specifications:
 
 **Screenshot:** [Azure VM overview](./screenshots/azure_vm.png)
 
-**Screenshot:** [Initial network security rules](/screenshots/network_security_rules.png)
+**Screenshot:** [Initial network security rules](./screenshots/network_security_rules.png)
 
 ## 4. Connecting to the VM
 
@@ -183,7 +183,7 @@ Both web servers were tested separately to confirm that they could serve the web
 
 **Screenshots:**
 
-- [Apache & Nginx configuration test](/screenshots/webserver_status.png)
+- [Apache & Nginx configuration test](./screenshots/webserver_status.png)
 
 ## 9. Configuring Cloudflare DNS and Initial SSL
 
@@ -202,9 +202,9 @@ With Flexible SSL, the connection between a visitor's browser and Cloudflare is 
 
 This allowed the website to load over HTTPS, but the connection from Cloudflare to the VM was not encrypted.
 
-**Screenshot:** [Cloudflare DNS configuration](azure-astro-deployment/screenshots/DNS_config_on_cloudflare.png)
+**Screenshot:** [Cloudflare DNS configuration](./screenshots/DNS_config_on_cloudflare.png)
 
-**Screenshot:** [Website loading over HTTPS](azure-astro-deployment/screenshots/live_website_with_ssl.png)
+**Screenshot:** [Website loading over HTTPS](./screenshots/live_website_with_ssl.png)
 
 ## 10. Server Hardening and SSL/TLS Improvements
 
@@ -243,7 +243,7 @@ The website should receive public traffic through Cloudflare, while the NSG cont
 
 SSH access remained restricted to my own public IP address.
 
-**Screenshot:** [Updated Azure NSG rules](screenshots/security-hardening/6-updated-nsg-rules.png)
+**Screenshot:** [Updated Azure NSG rules](./screenshots/updated-nsg-rules.png)
 
 ### 10.3 Generating a Cloudflare Origin Certificate
 
@@ -328,9 +328,9 @@ With Full (strict):
 
 This replaced the previous Flexible configuration, which used HTTP between Cloudflare and the VM.
 
-**Screenshot:** [Cloudflare Full (strict) configuration](screenshots/security-hardening/5-full-strict-mode.png)
+**Screenshot:** [Cloudflare Full (strict) configuration](./screenshots/full-strict-mode.png)
 
-**Screenshot:** [Nginx HTTPS configuration test](screenshots/security-hardening/04-origin-certificate.png)
+**Screenshot:** [Nginx HTTPS configuration test](./screenshots/origin-certificate.png)
 
 ## 11. Testing the Cloudflare Proxy and Origin Firewall
 
@@ -356,9 +356,9 @@ The connection failed.
 
 This was the expected result because the origin server's inbound HTTPS rule only allowed Cloudflare IP ranges. The direct connection did not come from an allowed Cloudflare address.
 
-**Screenshot:** [www proxy disabled](screenshots/security-hardening/08-www-proxy-disabled.png)
+**Screenshot:** [www proxy disabled](./screenshots/www-proxy-disabled.png)
 
-**Screenshot:** [Access failure with proxy disabled](screenshots/security-hardening/09-www-access-failed.png)
+**Screenshot:** [Access failure with proxy disabled](./screenshots/www-access-failed.png)
 
 ### Test 2: Restore the Cloudflare proxy
 
@@ -368,7 +368,7 @@ The website loaded successfully.
 
 This confirmed that the website could be accessed through Cloudflare while direct access from an unapproved source was blocked in my test.
 
-**Screenshot:** [www proxy restored](screenshots/security-hardening/10-www-proxy-restored.png)
+**Screenshot:** [www proxy restored](./screenshots/www-proxy-restored.png)
 
 ## 12. Challenges and Troubleshooting
 
