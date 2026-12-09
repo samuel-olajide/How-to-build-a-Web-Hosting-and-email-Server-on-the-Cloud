@@ -256,6 +256,10 @@ I included the following hostnames:
 
 Cloudflare provided a certificate and a private key.
 
+**Screenshot:** [SSL Certificate Generation](./screenshots/generating_private_key_and_CSR.png)
+
+**Screenshot:** [SSL Generated](./screenshots/private_key_and_CSR_generated.png)
+
 I installed both files on the Ubuntu VM under:
 
 ```text
@@ -269,10 +273,11 @@ I also restricted access to the private key:
 ```bash
 sudo chmod 600 /etc/ssl/cloudflare/origin.key
 ```
+**Screenshot:** [SSL and Permission](./screenshots/3.png)
 
 This ensures that the private key has restricted file permissions.
 
-**Important:** The origin certificate's private key is not included in this repository. It must never be uploaded to GitHub or shared publicly.
+**Important:** The origin certificate's private key is blurred out and not included in this repository. It also must never be shared publicly.
 
 ### 10.4 Configuring Nginx for HTTPS
 
